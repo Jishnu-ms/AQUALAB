@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.services import assignments
 from app.services.state import routes, empty_commands, invalidate
 from app.core.firebase import db, decode, encode
 
@@ -39,7 +40,7 @@ async def get_pending_commands(survey_id: str):
     for doc in docs:
         data = decode(doc.to_dict())
 
-        if data.get("status") == "pending":
+        if data.get("status") == "pending" and not data.get("device_id"):
             pending.append(
                 {
                     "command_id": doc.id,
@@ -81,6 +82,10 @@ async def acknowledge_command(
 
 @router.post("/{survey_id}/progress")
 async def update_progress(survey_id: str, request: ProgressUpdate):
+    return await progress_run(survey_id, request, None)
+
+
+async def progress_run(survey_id, request, run_id):
     survey_ref = db.collection("surveys").document(survey_id)
 
     survey_snapshot = survey_ref.get()
@@ -95,8 +100,7 @@ async def update_progress(survey_id: str, request: ProgressUpdate):
 
     execution = decode(execution_doc.to_dict())
 
-    if execution.get("status") != "running":
-        raise HTTPException(status_code=409, detail="Survey is not currently running")
+    check_run(execution, run_id)
 
     route = decode(survey_snapshot.to_dict()).get("route", {})
     segments = route.get("segments", [])
@@ -107,12 +111,18 @@ async def update_progress(survey_id: str, request: ProgressUpdate):
     if request.current_waypoint >= len(segments[request.current_segment]):
         raise HTTPException(status_code=400, detail="Invalid waypoint index")
 
-    execution_ref.update(
-        {
-            "current_segment": request.current_segment,
-            "current_waypoint": request.current_waypoint,
-            "updated_at": datetime.now(timezone.utc),
-        }
+    assignments.commit(
+        [
+            (
+                execution_ref,
+                execution_doc,
+                {
+                    "current_segment": request.current_segment,
+                    "current_waypoint": request.current_waypoint,
+                    "updated_at": datetime.now(timezone.utc),
+                },
+            )
+        ]
     )
 
     return {
@@ -122,8 +132,21 @@ async def update_progress(survey_id: str, request: ProgressUpdate):
     }
 
 
+def check_run(execution, run_id):
+    if execution.get("status") != "running":
+        raise HTTPException(409, "Survey is not running")
+    if execution.get("device_id") and execution.get("run_id") != run_id:
+        raise HTTPException(409, "Use the assigned device for this mission")
+    if run_id and execution.get("run_id") != run_id:
+        raise HTTPException(409, "Run changed")
+
+
 @router.post("/{survey_id}/complete")
 async def complete_survey(survey_id: str):
+    return await complete_run(survey_id, None)
+
+
+async def complete_run(survey_id, run_id):
     survey_ref = db.collection("surveys").document(survey_id)
     survey_doc = survey_ref.get()
 
@@ -138,8 +161,7 @@ async def complete_survey(survey_id: str):
 
     execution = decode(execution_doc.to_dict())
 
-    if execution.get("status") != "running":
-        raise HTTPException(status_code=409, detail="Survey is not running")
+    check_run(execution, run_id)
 
     if execution.get("run_id"):
         route = decode(survey_doc.to_dict())["route"]
@@ -167,14 +189,11 @@ async def complete_survey(survey_id: str):
 
     update = {"status": "completed", "completed_at": now, "updated_at": now}
     state = {"status": "completed", "updated_at": now}
-    if hasattr(db, "batch"):
-        batch = db.batch()
-        batch.update(execution_ref, update)
-        batch.update(survey_ref, state)
-        batch.commit()
-    else:
-        execution_ref.update(update)
-        survey_ref.update(state)
+    assignments.release(
+        [(execution_ref, execution_doc, update), (survey_ref, survey_doc, state)],
+        survey_id,
+        execution,
+    )
 
     return {
         "message": "Survey completed successfully",

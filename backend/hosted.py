@@ -36,7 +36,7 @@ async def protect(request: Request, call_next):
         response = await call_next(request)
     elif path.startswith("/api/"):
         # The station middleware on the mounted app validates X-Station-Key.
-        if request.method == "POST" and path.startswith(("/api/telemetry/capture", "/api/detections/")):
+        if request.method == "POST" and (path.endswith("/capture") or path.startswith("/api/detections/")):
             async with image_slot:
                 response = await call_next(request)
         else:

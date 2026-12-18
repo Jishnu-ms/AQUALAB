@@ -7,7 +7,7 @@ from uuid import uuid4
 from app.services.state import routes, empty_commands, invalidate
 from app.schemas.commands import BoatCommand
 from app.services.vision import check_mode
-from app.services import photos
+from app.services import photos, assignments
 
 router = APIRouter(prefix="/api/surveys", tags=["Boat Control"])
 
@@ -32,7 +32,20 @@ async def send_command(survey_id: str, request: BoatCommand):
 
     current_status = execution.get("status", "not_started")
 
+    if command != "start" and (execution.get("device_id") or request.run_id):
+        if request.run_id != execution.get("run_id"):
+            raise HTTPException(
+                409, "Run changed. Reload the survey before commanding it."
+            )
+
     if command == "start":
+        previous_device = execution.get("device_id")
+        if previous_device and current_status == "stopped":
+            prior = assignments.lookup(previous_device, True).to_dict() or {}
+            if prior.get("run_id") == execution.get("run_id"):
+                raise HTTPException(
+                    409, "Wait for the previous device to confirm stop."
+                )
         if not survey.get("route"):
             raise HTTPException(
                 status_code=400,
@@ -54,6 +67,8 @@ async def send_command(survey_id: str, request: BoatCommand):
         execution = {
             "survey_id": survey_id,
             "run_id": uuid4().hex,
+            "device_id": request.device_id,
+            "completed_at": None,
             "detection_mode": check_mode(survey.get("detection_mode", "local")),
             "status": "running",
             "current_segment": 0,
@@ -90,7 +105,9 @@ async def send_command(survey_id: str, request: BoatCommand):
     now = datetime.now(timezone.utc)
     execution["updated_at"] = now
 
+    device_id = execution.get("device_id")
     command_data = {
+        "device_id": device_id,
         "survey_id": survey_id,
         "run_id": execution.get("run_id"),
         "command": command,
@@ -101,16 +118,24 @@ async def send_command(survey_id: str, request: BoatCommand):
     command_ref = commands.document()
     status = "cancelled" if command == "stop" else execution["status"]
     update = {"status": status, "updated_at": now}
-    if hasattr(db, "batch"):
-        batch = db.batch()
-        batch.set(execution_ref, execution)
-        batch.set(command_ref, command_data)
-        batch.update(survey_ref, update)
-        batch.commit()
-    else:
-        execution_ref.set(execution)
-        command_ref.set(command_data)
-        survey_ref.update(update)
+    changes = [
+        (execution_ref, execution_doc, execution),
+        (survey_ref, survey_doc, update),
+    ]
+    if device_id:
+        pending = assignments.change_device(
+            changes,
+            device_id,
+            survey_id,
+            execution,
+            command,
+            command_ref.id,
+            survey.get("mode", "guided"),
+        )
+        if not pending:
+            command_data["status"] = "cancelled"
+    changes.append((command_ref, None, command_data))
+    assignments.commit(changes, device_id)
 
     empty_commands.pop(survey_id, None)
     if command == "start":

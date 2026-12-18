@@ -27,12 +27,14 @@ class Capture(TelemetryCreate):
     frame_source: Literal["camera", "fixture", "synthetic"]
 
 
-def verify_run(p):
+def verify_run(p, device_id):
     current = (
         db.collection("survey_execution").document(p.survey_id).get().to_dict() or {}
     )
     if current.get("run_id") != p.run_id or current.get("status") != "running":
         raise HTTPException(409, "This run is not active")
+    if current.get("device_id") != device_id:
+        raise HTTPException(409, "Use the assigned device for this mission")
     return current.get("detection_mode", "local")
 
 
@@ -50,6 +52,10 @@ def replay(doc, digest):
 
 @router.post("/capture")
 async def capture(reading: str = Form(...), image: UploadFile = ...):
+    return await submit(reading, image)
+
+
+async def submit(reading, image, assignment=None):
     try:
         p = Capture.model_validate_json(reading)
     except ValidationError as e:
@@ -60,6 +66,19 @@ async def capture(reading: str = Form(...), image: UploadFile = ...):
         raise HTTPException(
             422, "Use timezone-aware timestamps and camera frames for hardware"
         )
+    device_id = None
+    if assignment:
+        device_id = assignment["device_id"]
+        source = "hardware" if device_id == "boat-01" else "simulator"
+        if (p.survey_id, p.run_id, p.device_id, p.source) != (
+            assignment["survey_id"],
+            assignment["run_id"],
+            device_id,
+            source,
+        ):
+            raise HTTPException(
+                409, "Packet does not match the assigned device and run"
+            )
     sid = p.survey_id
     sample_id = str(
         uuid5(
@@ -74,7 +93,7 @@ async def capture(reading: str = Form(...), image: UploadFile = ...):
         previous = ref.get()
         if previous.exists:
             return replay(previous, digest)
-        mode = verify_run(p)
+        mode = verify_run(p, device_id)
         if sid not in routes:
             routes[sid] = decode(
                 (db.collection("surveys").document(sid).get().to_dict() or {}).get(
@@ -91,7 +110,7 @@ async def capture(reading: str = Form(...), image: UploadFile = ...):
         result = await predict(raw, image.content_type, mode)
         result["analysis_id"] = uuid4().hex
         path = await photos.store(sid, sample_id, raw, image.content_type)
-        verify_run(p)
+        verify_run(p, device_id)
         record = dict(
             p.model_dump(),
             packet_digest=digest,

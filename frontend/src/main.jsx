@@ -16,6 +16,7 @@ import { request, csv, progress } from "./api";
 import MapView from "./Map";
 import Picker from "./Picker";
 import Report from "./Report";
+import Assignment, { useAssignment } from "./Assignment";
 
 const tabs = [
   ["Station", Map],
@@ -252,6 +253,7 @@ function Station({ id, page, go, cloud }) {
   } = data || {};
   const status = x?.status || survey?.status,
     active = ["running", "paused"].includes(status);
+  const controller = useAssignment(active, x, page === "Station");
   useEffect(() => {
     if (!active || busy || error || page === "New survey") return;
     let cancelled = false,
@@ -265,7 +267,7 @@ function Station({ id, page, go, cloud }) {
             if (!e.message.startsWith("HTTP 404")) throw e;
             return null;
           });
-          if (execution.status === "completed") {
+          if (["completed", "stopped"].includes(execution.status)) {
             const snapshot = await request("dashboard/" + key);
             if (!cancelled) {
               D(snapshot);
@@ -301,8 +303,14 @@ function Station({ id, page, go, cloud }) {
     };
   }, [active, busy, error, page]);
   function command(command) {
+    if (command === "start" && controller.id === "boat-01" &&
+        !window.confirm("Start " + survey.name + " on the physical boat? Confirm the route is clear and the operator is ready.")) return;
     run(async () => {
-      const result = await request(base + "/commands", { command });
+      const payload = command === "start"
+        ? { command, device_id: controller.id || null }
+        : { command, run_id: x?.run_id };
+      const result = await request(base + "/commands", payload);
+      controller.refresh();
       R(null);
       D({ ...data, execution: result.execution });
       if (command === "start") S("");
@@ -437,6 +445,7 @@ function Station({ id, page, go, cloud }) {
                 />
                 <section>
                   <h2>Mission control</h2>
+                  <Assignment key={controller.id} controller={controller} active={active} busy={busy} />
                   <DetectorPicker
                     mode={detector}
                     change={setDetector}
@@ -462,7 +471,8 @@ function Station({ id, page, go, cloud }) {
                     ).map((c) => (
                       <button
                         key={c}
-                        disabled={busy || (!active && !route?.segments?.length)}
+                        disabled={busy || (c === "start" && (!route?.segments?.length || !controller.ready))
+                          || (active && c !== "stop" && !controller.confirmed)}
                         onClick={() => command(c)}
                       >
                         {c}

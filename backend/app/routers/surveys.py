@@ -65,15 +65,13 @@ def update_survey_status(
 ):
     doc_ref = collection.document(survey_id)
 
-    if not doc_ref.get().exists:
+    snap = doc_ref.get()
+    if not snap.exists:
         raise HTTPException(status_code=404, detail="Survey not found")
-
-    doc_ref.update(
-        {
-            "status": update.status,
-            "updated_at": datetime.now(timezone.utc),
-        }
-    )
+    if snap.to_dict().get("status") in ("running", "paused"):
+        raise HTTPException(409, "Use mission commands for an active survey")
+    from app.services.assignments import commit
+    commit([(doc_ref, snap, {"status": update.status, "updated_at": datetime.now(timezone.utc)})])
 
     return {
         "message": "Survey status updated",

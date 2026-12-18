@@ -383,7 +383,10 @@ def generate_route(survey_id: str, request: RouteGenerateRequest):
 
     from app.services.state import routes, invalidate
 
-    survey_ref.update({"route": encode(route)})
+    # A route computation can run concurrently with Start in another thread.
+    # Discard it if the survey changed while the planner was working.
+    from app.services.assignments import commit
+    commit([(survey_ref, survey_doc, {"route": encode(route)})])
     routes.pop(survey_id, None)
     invalidate(survey_id)
 

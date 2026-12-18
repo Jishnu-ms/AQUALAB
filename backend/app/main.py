@@ -1,6 +1,9 @@
 from fastapi import FastAPI
 
 from app.core.config import settings
+from app.services import assignments
+from fastapi import HTTPException
+from typing import get_args
 from app.routers.surveys import router as surveys_router
 from app.routers.telemetry import router as telemetry_router
 from app.routers.routes import router as routes_router
@@ -59,6 +62,19 @@ app.include_router(router)
 
 @app.middleware("http")
 async def station(request, call_next):
+    # Authenticate before FastAPI reads a multipart camera frame. Device
+    # routes additionally verify run scope after parsing the request.
+    if request.url.path.startswith("/api/devices/"):
+        device = request.url.path.split("/")[3]
+        if device not in get_args(assignments.DeviceId):
+            return JSONResponse({"detail": "Unknown device"}, 404)
+        try:
+            assignments.authenticate(device, request.headers.get("X-Device-Key"))
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, exc.status_code)
+        except ResourceExhausted as exc:
+            return await exhausted(request, exc)
+        return await call_next(request)
     if settings.STATION_KEY and request.url.path.startswith("/api/"):
         if not compare_digest(
             request.headers.get("X-Station-Key", "").encode(),
@@ -68,16 +84,21 @@ async def station(request, call_next):
     return await call_next(request)
 
 
-if not settings.DEMO:
-    from google.api_core.exceptions import ResourceExhausted
+from google.api_core.exceptions import ResourceExhausted
 
-    @app.exception_handler(ResourceExhausted)
-    async def exhausted(request, exc):
-        return JSONResponse(
-            {"detail": "Firestore quota exceeded"}, 429, headers={"Retry-After": "300"}
-        )
+
+@app.exception_handler(ResourceExhausted)
+async def exhausted(request, exc):
+    return JSONResponse(
+        {"detail": "Firestore quota exceeded"}, 429, headers={"Retry-After": "300"}
+    )
 
 
 from app.routers.capture import router as capture_router
 
 app.include_router(capture_router)
+
+from app.routers.devices import station_router, device_router
+
+app.include_router(station_router)
+app.include_router(device_router)
