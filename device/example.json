@@ -1,0 +1,16 @@
+{
+ "survey_id":"REPLACE_WITH_ASSIGNED_ID",
+ "run_id":"REPLACE_WITH_RUN_FROM_START_COMMAND",
+ "planned_sample_point_id":"S1-1",
+ "device_id":"boat-01",
+ "source":"hardware",
+ "frame_source":"camera",
+ "latitude":8.5241,
+ "longitude":76.9366,
+ "heading":90,
+ "ph":7.12,
+ "tds":315,
+ "turbidity":5.8,
+ "temperature":28.4,
+ "timestamp":"2026-12-16T06:00:00Z"
+}

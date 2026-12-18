@@ -1,0 +1,126 @@
+from fastapi import HTTPException, Form, UploadFile, APIRouter
+from pydantic import ValidationError, Field
+from typing import Literal
+from datetime import datetime, timezone
+from uuid import uuid5, uuid4, NAMESPACE_URL
+from app.services.previews import remember
+from app.services import photos
+from hashlib import sha256
+from google.api_core.exceptions import AlreadyExists
+import asyncio, json
+from app.schemas.telemetry import TelemetryCreate
+from app.core.firebase import db, encode, decode
+from app.services.state import invalidate, routes
+from .telemetry import readings_collection, recent
+from .detections import predict, read_frame
+
+router = APIRouter(prefix="/api/telemetry", tags=["Paired captures"])
+slots = asyncio.Semaphore(2)
+
+
+class Capture(TelemetryCreate):
+    run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    survey_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+    planned_sample_point_id: str = Field(min_length=1, max_length=80)
+    device_id: str = Field(min_length=1, max_length=80)
+    source: Literal["hardware", "simulator"]
+    frame_source: Literal["camera", "fixture", "synthetic"]
+
+
+def verify_run(p):
+    current = (
+        db.collection("survey_execution").document(p.survey_id).get().to_dict() or {}
+    )
+    if current.get("run_id") != p.run_id or current.get("status") != "running":
+        raise HTTPException(409, "This run is not active")
+    return current.get("detection_mode", "local")
+
+
+def replay(doc, digest):
+    r = decode(doc.to_dict())
+    if r.get("packet_digest") != digest:
+        raise HTTPException(409, "Point already recorded with a different packet")
+    return {
+        "sample_id": doc.id,
+        "replayed": True,
+        "image_uploaded": bool(r.get("image_path")),
+        "detection_results": r["detection_results"],
+    }
+
+
+@router.post("/capture")
+async def capture(reading: str = Form(...), image: UploadFile = ...):
+    try:
+        p = Capture.model_validate_json(reading)
+    except ValidationError as e:
+        raise HTTPException(422, e.errors(include_input=False, include_context=False))
+    if p.timestamp.tzinfo is None or (
+        p.source == "hardware" and p.frame_source != "camera"
+    ):
+        raise HTTPException(
+            422, "Use timezone-aware timestamps and camera frames for hardware"
+        )
+    sid = p.survey_id
+    sample_id = str(
+        uuid5(
+            NAMESPACE_URL,
+            "capture/" + sid + "/" + p.run_id + "/" + p.planned_sample_point_id,
+        )
+    )
+    ref = readings_collection.document(sample_id)
+    async with slots:
+        raw = await read_frame(image)
+        digest = sha256(p.model_dump_json().encode() + raw).hexdigest()
+        previous = ref.get()
+        if previous.exists:
+            return replay(previous, digest)
+        mode = verify_run(p)
+        if sid not in routes:
+            routes[sid] = decode(
+                (db.collection("surveys").document(sid).get().to_dict() or {}).get(
+                    "route", {}
+                )
+            )
+        if not any(
+            pt["sample_point_id"] == p.planned_sample_point_id
+            for pt in routes[sid].get("sampling_points", [])
+        ):
+            raise HTTPException(422, "Unknown sampling point")
+        if not photos.settings.DEMO:
+            await photos.check_bucket()
+        result = await predict(raw, image.content_type, mode)
+        result["analysis_id"] = uuid4().hex
+        path = await photos.store(sid, sample_id, raw, image.content_type)
+        verify_run(p)
+        record = dict(
+            p.model_dump(),
+            packet_digest=digest,
+            sample_id=sample_id,
+            received_at=datetime.now(timezone.utc),
+            capture_verified=True,
+            image_uploaded=True,
+            image_path=path,
+            original_image_path=path,
+            photo_versions=[path],
+            image_url=None,
+            detection_results=result,
+        )
+        try:
+            if hasattr(ref, "create"):
+                ref.create(encode(record))
+            elif ref.get().exists:
+                return replay(ref.get(), digest)
+            else:
+                ref.set(encode(record))
+        except AlreadyExists:
+            return replay(ref.get(), digest)
+        remember(sid, sample_id, result["analysis_id"], raw, image.content_type)
+        photos.index(record)
+        recent.append(record)
+        invalidate(sid)
+        return dict(
+            sample_id=sample_id,
+            image_uploaded=True,
+            replayed=False,
+            detection_results=result,
+        )
