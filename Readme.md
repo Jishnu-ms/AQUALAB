@@ -1,201 +1,396 @@
-AquaLab | Run the water monitoring station
+# AquaLab – Software Usage & Hardware Integration Guide
 
-AquaLab runs a React dashboard, a FastAPI backend and a CPU-based YOLO11 floating waste detector on one laptop. Each planned point pairs pH, total dissolved solids (TDS), turbidity and temperature with one surface photo.
+## 1. Overview
 
-**First run for the hardware manufacturer:** Follow sections 1–2. You can complete a four-point survey and export a PDF without a boat, Firebase account or Gemini key.
+AquaLab is an AI-enabled water pollution monitoring system designed
+to operate a physical boat, collect water-quality measurements,
+detect floating waste and generate pollution reports.
 
-| Goal | Where to start |
-| --- | --- |
-| Verify the software with a four-point test | Sections 1–2 |
-| Draw a route and test your own photos | Sections 3–4 |
-| Save a report or CSV | Section 5 |
-| Use Firestore and Gemini | Section 6 |
-| Connect the physical boat | Section 7 |
-| Restart or troubleshoot | Sections 8–9 |
+The software is already hosted online. No local installation,
+Python execution or database setup is required for normal operation.
 
-## 1. Install once on Linux Mint
+## 2. Software Access Links
 
-Use Python 3.12 with `venv`, Node.js 22 or 24, npm, Bash and an internet connection. The detector model is bundled. No GPU is required. Online map tiles need internet access.
+- Dashboard:
+  https://aqualab-jishnu.onrender.com
 
-Extract the ZIP into a writable folder. If an external drive blocks execution, extract into your home directory instead. Open **two terminals in the same AquaLab directory**. This is the folder containing `install.sh`, `start.sh` and `simulate.sh`. Run all commands from there.
+- Backend API Documentation:
+  https://aqualab-jishnu.onrender.com/docs
 
-**Terminal 1** — check the tools and install dependencies.
+- Backend Health Check:
+  https://aqualab-jishnu.onrender.com/health
 
-```bash
-python3 --version
-node --version
-npm --version
-ls install.sh start.sh simulate.sh
-bash install.sh
-```
+- GitHub Repository:
+  https://github.com/Jishnu-ms/AQUALAB
 
-The installer creates `backend/.venv`, installs Python packages, runs `npm ci` and builds the dashboard. Wait for `Ready`. The scripts use the virtual environment directly.
+- Hardware Integration Documentation:
+  https://github.com/Jishnu-ms/AQUALAB/blob/main/HARDWARE.md
 
-## 2. Start the station and verify four points
+The hosted server may take some time to start when accessed
+after a period of inactivity.
 
-**Terminal 1** — start all three services and leave this terminal open.
+## 3. Available Controller Modes
 
-```bash
-bash start.sh demo
-```
+### Hosted Simulator
 
-Wait for both API startup messages. Open the dashboard and check these links on the same laptop.
+- Used to test the software without physical hardware.
+- Runs directly from the hosted website.
+- No terminal commands or local installation are required.
+- Generates simulated boat movement and water-quality readings.
+- Uses bundled example images for waste detection.
+- Supports up to 24 sampling points per survey.
+- Only one hosted simulation can run at a time.
+- Keep the dashboard tab open and visible during simulation.
 
-| Service | Local address | Expected result |
-| --- | --- | --- |
-| Dashboard | [localhost:5174](http://localhost:5174) | Station opens. An empty survey list is normal. |
-| Backend | [127.0.0.1:8000/health](http://127.0.0.1:8000/health) | `status` is `healthy` and `firebase` is `demo`. |
-| YOLO11 | [127.0.0.1:8001/health](http://127.0.0.1:8001/health) | `ready` is `true` and both waste classes appear. |
-| API explorer | [127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) | FastAPI endpoints and request schemas open. |
+### Real Boat – Automatic
 
-**Terminal 2** — run this automatic test only in demo mode.
+- Used to connect and operate the actual physical boat.
+- Uses the permanent device ID `boat-01`.
+- The boat authenticates using its generated device key.
+- Survey assignments are received automatically.
+- No manual survey ID entry is required.
+- All measurements and images are collected from real hardware.
 
-```bash
-(cd backend && .venv/bin/python smoke.py)
-```
+### Simulator – Automatic
 
-The test creates a survey, starts its own simulator, submits four synthetic images and four sets of simulated sensor readings, runs the real detector and requests a calculated report. You do not need to press Start for this test.
+- Used to test the same automatic assignment mechanism
+  implemented for the physical boat.
+- Uses the permanent device ID `sim-01`.
+- Requires a separate simulator device key.
+- Runs using the following command from the repository:
 
-**Pass check:** Click **Reload surveys** beside the survey selector. Choose **Lake • Integration test**. Station should show **completed** and **4 / 4 paired points**. Open **Samples** to inspect the rows. Zero detected objects is a valid result. Go to section 5 to export a PDF.
+  bash simulate-auto.sh
 
-> Demo records are held in memory and disappear when you stop the backend. Save any exports before restarting. Demo mode leaves Firestore and Gemini unused.
+- The simulator waits for survey assignments automatically.
+- This mode is optional for hardware integration testing.
 
-## 3. Plan your own survey
+### Manual ID Mode
 
-Keep terminal 1 running. In the dashboard:
+- Provided for compatibility with older simulator clients.
+- Requires manual survey ID configuration.
+- Not recommended for the final physical boat.
 
-1. Select **New survey**, enter a name and choose **autonomous** or **guided**. On the real boat, firmware steers in autonomous mode and an operator steers in guided mode.
-2. Click three or more corners around a water area without crossing the boundary lines. Select **Create survey**.
-3. In **Station → Route planner**, review the settings below and click **Generate route**.
-4. Check the planned point count in **Mission control**. Copy the **full survey ID** beside the survey name. The dropdown shows only its last five characters.
+## 4. Survey Modes
 
-| Setting | Default | Effect |
-| --- | ---: | --- |
-| Transect spacing | 10 m | Larger values usually produce fewer survey lines. |
-| Sampling interval | 10 m | Larger values produce fewer stops along each line. |
-| Boundary margin | 0.5 m | Moves the route inward. Check actual clearance before field use. |
+### Autonomous Mode
 
-Sampling stops lie inside the survey lines. The two endpoints of a line track navigation progress. Each planned stop needs its own paired capture.
+- The operator selects a water-body boundary on the map.
+- The software generates a serpentine route automatically.
+- Sampling points are generated along the route.
+- The boat follows the GPS coordinates automatically.
+- Measurements and images are collected at each sampling point.
 
-## 4. Run one simulator for your survey
+### Guided Mode
 
-**Terminal 2** — enter the full ID when prompted. Choose **one** of the next two launch options.
+- The operator controls the physical boat manually.
+- The software manages survey commands and data collection.
+- The operator guides the boat to the required sampling points.
+- The boat collects and uploads measurements and images.
+- The website does not directly provide motor steering controls.
 
-```bash
-read -r -p "Paste the full survey ID: " SURVEY_ID
-```
+## 5. How to Run a Hosted Simulation
 
-### Option A · Simulated readings and test patterns
+1. Open https://aqualab-jishnu.onrender.com
+2. Enter the station access key if prompted.
+3. Create a new survey.
+4. Select Autonomous or Guided mode.
+5. Mark the water-body boundary on the map.
+6. Create the survey.
+7. Configure transect spacing and sampling interval.
+8. Generate the route.
+9. Open Station > Mission control.
+10. Select Hosted simulator.
+11. Select the simulation speed and waste detector.
+12. Click Start.
+13. Monitor boat movement, readings and waste detection.
+14. Wait for survey completion.
+15. Open Reports to generate and download the report.
 
-```bash
-bash simulate.sh --survey-id "$SURVEY_ID" --speed 2
-```
+Use separate surveys for simulated and real hardware data.
 
-### Option B · Simulated readings and your own photos
+## 6. One-Time Real Boat Configuration
 
-Create a folder in the project root.
+The manufacturer must configure the following values in the
+ESP32 firmware.
 
-```bash
-mkdir -p frames
-```
+| Configuration | Value |
+|---|---|
+| Backend URL | https://aqualab-jishnu.onrender.com |
+| Device ID | boat-01 |
+| Device Key | Provided privately by the project owner |
+| Authentication Header | X-Device-Key |
+| Communication Protocol | HTTPS |
 
-Copy one distinct JPEG, PNG or WebP photo per planned point into `AquaLab/frames/`. Use names such as `0001.jpg`, `0002.jpg`, `0003.jpg` in route order. The simulator sorts filenames alphabetically. For a four-point route supply at least four files. Use images within 12 megapixels and keep each upload within 8 MiB.
+The device ID is already defined in the software.
 
-```bash
-bash simulate.sh --survey-id "$SURVEY_ID" --speed 2 --frames "$PWD/frames"
-```
+The device key is generated from Mission control by selecting
+Real boat – automatic and clicking Create device key.
 
-The absolute path matters because the launcher changes into `backend/`. Speed is in metres per second. The simulator still generates the water readings when you use real photos.
+The key must be stored securely in the ESP32.
 
-### Start and monitor either option
+The same device key can be used for successive surveys.
+No new key or manual survey ID is required for each survey.
 
-Wait for the simulator to say it is waiting for a command. Click **Start** under **Station → Mission control**. Check the latest boat packet, mapped positions and paired count. Use **Pause**, **Resume** or **Stop** as needed. Commands are queued, so verify the controller response.
+The hardware must not contain Firebase, Supabase, Gemini,
+Roboflow or station access credentials.
 
-After completion, press **Ctrl+C** in terminal 2 to stop idle polling. For a different survey, run the ID prompt and launch command again.
+## 7. Real Boat Operating Procedure
 
-**To test a single photo:** Open **Vision**, select an existing test sample, choose a file and click **Analyze image**. This replaces the previous analysis for that sample. Use a disposable test survey. The dashboard draws detection boxes without the original photo. Firebase stores the readings and detection results only.
+1. Power on the physical boat.
+2. Initialize the ESP32, camera, GPS, compass and sensors.
+3. Connect the boat to the internet.
+4. Authenticate with the hosted backend.
+5. Send periodic heartbeat requests.
+6. Wait for the dashboard to display Online and Idle.
+7. Open the AquaLab dashboard.
+8. Create a new survey.
+9. Select Autonomous or Guided mode.
+10. Mark the required water-body boundary.
+11. Generate the survey route.
+12. Select Real boat – automatic in Mission control.
+13. Select the required waste detector.
+14. Click Start and confirm the physical boat operation.
+15. The boat automatically receives the survey assignment.
+16. The boat acknowledges the Start command.
+17. The boat downloads the route and sampling points.
+18. The boat performs the survey.
+19. Sensor readings and images are uploaded at each point.
+20. The dashboard displays live survey results.
+21. After completing all points, the boat stops safely.
+22. The boat returns to Idle and waits for another survey.
 
-## 5. Review and export
+No terminal commands are required during normal operation.
 
-- **Station** shows the current run. Select the debris intensity layer to inspect locations with detections.
-- **Samples** contains sensor history and CSV export. Use **Refresh history** after reconnecting.
-- **Vision** shows predicted biodegradable and non-biodegradable waste, confidence and boxes.
-- **Reports** generates the survey report. Leave all cleanup inputs blank or enter estimated debris mass in kg, crew size and kg collected per person-hour. Click **Generate report**, then **Download PDF** before switching surveys.
+## 8. Data Required From the Physical Boat
 
-Reports combine **all saved runs for the selected survey**. Use separate survey IDs for simulations and fieldwork. The combined percentage is the share of sensor checks outside the project's example bands. It cannot establish pollution concentration or water safety. Collection time depends on the entered workload assumptions. See [Sample-Report.pdf](Sample-Report.pdf) for a synthetic example.
+| Data | Source |
+|---|---|
+| pH | pH sensor |
+| TDS (ppm) | TDS sensor |
+| Turbidity (NTU) | Turbidity sensor |
+| Temperature (°C) | Temperature sensor |
+| Latitude | GPS |
+| Longitude | GPS |
+| Heading | Compass |
+| Surface image | ESP32-CAM |
+| Battery percentage | Battery monitoring circuit |
+| GPS status | GPS module |
+| Sensor status | ESP32 |
+| Camera status | ESP32-CAM |
+| Communication status | ESP32 |
+| Survey progress | ESP32 |
+| Timestamp | UTC time |
 
-## 6. Enable Firebase and optional Gemini
+## 9. Sampling Point Requirements
 
-The project owner completes this step locally. Stop the simulator first, then stop the demo with **Ctrl+C** in terminal 1. The existing Firebase project is `aqua-b0d9e` with the default Firestore database.
+At every planned sampling point, the boat must:
 
-```bash
-bash setup.sh
-```
+1. Reach the specified GPS location safely.
+2. Verify its actual position.
+3. Stop and allow the sensor readings to stabilize.
+4. Measure pH, TDS, turbidity and temperature.
+5. Capture one water-surface image.
+6. Associate the readings and image with the same sampling point.
+7. Upload the readings and image together.
+8. Wait for successful acknowledgement from the backend.
+9. Proceed to the next sampling point.
 
-| Setup prompt | What to enter |
-| --- | --- |
-| Firebase Admin JSON | Full path to the private service-account JSON outside AquaLab. The account needs access to the project's default database. Setup checks the project ID and performs a read. |
-| Gemini key | A fresh Google AI Studio key for AI interpretation. Press Enter for calculated reports only. If enabled, select a listed model or accept the default. Setup tests generation. |
-| Station key | A private key of at least 20 printable ASCII characters. Set one for device access. Leave blank only for local testing. |
+The boat must follow the generated route connectors between
+survey lines.
 
-Setup saves private settings in `~/.config/aqualab/station.env`. Keep that file and the Admin JSON out of the distributable ZIP. Rotate any exposed key. Never place Firebase Admin or Gemini credentials in the frontend, firmware or Postman collection.
+Measurements must be collected at every planned sampling point,
+not only at the boundary coordinates.
 
-**Terminal 1** — start live services.
+## 10. Hardware Communication APIs
 
-```bash
-bash start.sh live
-```
+Base URL:
 
-Open [the dashboard](http://localhost:5174). If you set a station key, click **Station access** and enter it. Verify [backend health](http://127.0.0.1:8000/health) shows `firebase` as `initialized`. Check that a new survey persists after a restart. Gemini receives numerical measurements and summary data for enabled reports. Photos stay out of Gemini and Firebase.
+https://aqualab-jishnu.onrender.com/api/devices/boat-01
 
-**Live mode writes simulator data to Firestore too.** Prefer demo mode for repeated tests. Stop idle simulators, avoid repeated full-history refreshes and monitor cloud quotas. To change credentials, stop the station, rerun setup and restart live mode.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /heartbeat | Report availability and receive assignment |
+| GET | /assignment | Retrieve survey and command information |
+| POST | /accept | Acknowledge commands |
+| GET | /route | Download the assigned survey route |
+| POST | /status | Upload GPS and hardware status |
+| POST | /progress | Update navigation progress |
+| POST | /capture | Upload paired readings and image |
+| POST | /complete | Complete the survey |
 
-## 7. Connect the physical boat
+Every device request must include the X-Device-Key header.
 
-The package includes a reference client and API contract. The manufacturer supplies the onboard firmware, steering, camera and sensor integration. Use one controller per survey. Close the simulator before connecting the boat.
+Route, status, progress, capture and completion requests must
+also include the current X-Run-Id header.
 
-1. The launcher listens on the laptop. Provide a reachable authenticated HTTPS gateway to FastAPI on a trusted network. Restrict access to the assigned survey. Keep the dashboard preview and YOLO service local.
-2. Give the controller the gateway URL, survey ID and `X-Station-Key`. The controller polls for commands, acknowledges each command, obtains the new `run_id` on start and fetches the route.
-3. Follow each segment's `sampling_points` in `sample_index` order and use the planned connectors. At each stop, verify physical arrival locally, allow calibrated probes to settle and capture one surface photo.
-4. Send `POST /api/telemetry/capture` with multipart fields `reading` (JSON text) and `image` (binary file). Keep the original packet and image until HTTP 200. Retry identical data after temporary failures. Complete the run only after all planned points are verified.
-5. Demonstrate manual override, motor stop, link-loss handling, position accuracy and boundary clearance in supervised trials before field operation.
+The heartbeat must be sent every 15 seconds.
 
-### Manufacturer reference files
+The device is considered offline after 45 seconds without contact.
 
-| File | Use |
-| --- | --- |
-| [AquaLab-Boat-API-Guide.pdf](AquaLab-Boat-API-Guide.pdf) | Commands, payloads, Firestore structure and overall flow |
-| [AquaLab-Hardware-Guide.pdf](AquaLab-Hardware-Guide.pdf) | Boat requirements and acceptance checks |
-| [HARDWARE.md](HARDWARE.md) | Detailed controller contract and retry logic |
-| [device/example.json](device/example.json) and [device/upload_point.py](device/upload_point.py) | Sample hardware packet and companion upload client |
-| [AquaLab-Bench-Test.postman_collection.json](AquaLab-Bench-Test.postman_collection.json) | Optional API test. Import in Postman Desktop, start demo, send folder 01 requests in order and select a JPEG at Capture. |
+The boat must retrieve the survey ID, run ID and command ID
+automatically from the backend.
 
-## 8. Stop, restart and maintain
+Refer to HARDWARE.md and the API documentation for exact
+request formats and response structures.
 
-Stop any active survey from the dashboard and verify the boat is stationary. Press **Ctrl+C** in the simulator terminal, then in the station terminal. For the next session, run just one launcher command from AquaLab.
+## 11. Image and Sensor Data Upload
 
-| Task | Command |
-| --- | --- |
-| Start a fresh demo | `bash start.sh demo` |
-| Restart configured live services | `bash start.sh live` |
-| Rebuild after frontend changes | `(cd frontend && npm run build)` |
-| Run backend tests | `DEMO=true backend/.venv/bin/python -m unittest discover -s backend` |
-| Run frontend tests | `(cd frontend && npm test)` |
+Endpoint:
 
-## 9. Troubleshooting
+POST /api/devices/boat-01/capture
 
-| Symptom | What to check |
-| --- | --- |
-| Permission denied or virtual environment fails | Use a writable Linux directory under your home folder. Verify Python 3.12 and its venv module, then run `bash install.sh` there. |
-| Port already in use | Stop older station, Vite or YOLO processes using 5174, 8000 or 8001. Start one launcher only. |
-| Vite reports chunks larger than 500 kB | If the build ends with `built` and `Ready`, the size warning does not block launch. |
-| Simulator keeps waiting | Check the full ID against Station, generate a route, then click Start. If a previous simulator was interrupted, stop the old mission before starting a new run. |
-| Route rejected or no connector | Check for crossed edges or disconnected areas after applying the margin. Split disconnected sections into separate surveys. For too many points, increase spacing or sampling interval. |
-| HTTP 401 or 404 | Check Station access, the active demo/live mode and the full survey ID. Demo IDs disappear on restart. |
-| HTTP 409 | Check the active run, duplicate packet data and missing captures. Use the original packet for a retry. |
-| HTTP 413 or 422 | Check the image limits, required fields, UTC timestamp, run ID and planned point ID. |
-| HTTP 429 | Pause automatic requests. Respect `Retry-After` and check Firestore or Gemini quota before retrying. |
-| HTTP 500, 502 or 503 | Read the final error in terminal 1. Check backend and detector health, Firebase permissions and quota. Correct the cause before pressing Retry. |
-| No AI paragraph | Demo disables Gemini. Check the live configuration and model quota. The calculated report remains available. |
+Content type:
 
-For additional details on caching, report calculations and project limits, see [PROJECT-NOTES.md](PROJECT-NOTES.md).
+multipart/form-data
+
+Required fields:
+
+- reading: JSON containing sensor values and sampling information.
+- image: Binary image captured by the ESP32-CAM.
+
+Image requirements:
+
+- Supported formats: JPEG, PNG and WebP.
+- Maximum image size: 8 MiB.
+- Maximum resolution: 12 megapixels.
+
+The original sensor packet and image must be retained locally
+until the backend returns HTTP 200.
+
+If an upload fails temporarily, retry the same packet and image.
+Do not skip failed sampling points.
+
+The backend handles image storage and waste detection.
+
+## 12. Survey Control Commands
+
+| Command | Required Hardware Action |
+|---|---|
+| Start | Accept the assignment and begin the survey |
+| Pause | Safely stop movement and suspend the survey |
+| Resume | Continue the current survey |
+| Stop | Safely terminate movement and survey execution |
+
+The boat must acknowledge each command.
+
+The boat must stop locally before acknowledging Pause or Stop.
+
+Autonomous movement is permitted only after the backend confirms
+that the assigned run is in the running state.
+
+The boat must not automatically resume an old mission after
+restarting or losing connectivity.
+
+## 13. Waste Detection and Data Processing
+
+The software handles:
+
+- Biodegradable waste detection.
+- Non-biodegradable waste detection.
+- Image archiving.
+- Sensor data storage.
+- Water-quality analysis.
+- Pollution heatmap generation.
+- Waste detection visualization.
+- AI-assisted report generation.
+- PDF report export.
+- CSV data export.
+
+The ESP32 does not need to run YOLO or any AI model.
+
+The hardware only needs to capture and transmit the required data.
+
+## 14. Survey Deletion
+
+- Inactive surveys can be deleted from the dashboard.
+- Deleted surveys are moved to Trash.
+- Surveys can be restored from Trash.
+- Permanent deletion requires confirmation using the survey ID.
+- Permanent deletion removes associated survey data and images.
+- Active surveys must be stopped before deletion.
+- Device credentials are not removed when a survey is deleted.
+
+## 15. Important Hardware Integration Notes
+
+- The frontend, backend and database are already developed.
+- The manufacturer must develop compatible onboard firmware.
+- The physical boat must communicate using the existing APIs.
+- The boat must support automatic survey assignment.
+- The permanent physical boat ID is boat-01.
+- Device credentials must be stored securely.
+- No survey ID should be hardcoded into the firmware.
+- No database credentials are required on the physical boat.
+- No local Python simulator is required for real boat operation.
+- The boat must maintain internet connectivity.
+- GPS accuracy must be validated before autonomous operation.
+- All water-quality sensors must be calibrated.
+- Actual GPS arrival must be verified by the firmware.
+- Sensor readings and images must be uploaded together.
+- The boat must support a local emergency stop.
+- The boat must stop safely during communication loss.
+- The boat must handle GPS failure and low battery safely.
+- Obstacle avoidance and boundary clearance must be validated.
+- The boat must not depend entirely on cloud commands for safety.
+- Physical navigation and motor control are the responsibility
+  of the hardware firmware.
+- The hosted server may occasionally be unavailable.
+- Supervised hardware testing is required before field operation.
+
+## 16. Manufacturer Deliverables
+
+The manufacturer must provide a physical boat capable of:
+
+- Connecting to the hosted backend automatically.
+- Authenticating using its registered device credentials.
+- Receiving automatically assigned surveys.
+- Downloading geographic routes and sampling points.
+- Performing autonomous and guided surveys.
+- Collecting accurate water-quality measurements.
+- Capturing water-surface images.
+- Uploading paired measurements and images.
+- Transmitting live GPS position and hardware status.
+- Handling Start, Pause, Resume and Stop commands.
+- Completing surveys and returning to Idle automatically.
+- Operating safely during hardware or communication failures.
+
+## 17. Expected Final Workflow
+
+Power on Boat
+    |
+Connect to Internet
+    |
+Authenticate with Hosted Backend
+    |
+Wait for Survey Assignment
+    |
+Open AquaLab Dashboard
+    |
+Create Survey and Generate Route
+    |
+Select Real Boat and Press Start
+    |
+Automatic Navigation and Sampling
+    |
+Upload Sensor Readings and Images
+    |
+Live Monitoring and Waste Detection
+    |
+Survey Completion
+    |
+Generate Pollution Report
+
+## 18. Final Integration Note
+
+The hosted simulator, survey execution and survey deletion
+features are working.
+
+The existing software is ready for hardware integration.
+
+The manufacturer does not need to recreate the dashboard,
+backend, database or AI processing system.
+
+The manufacturer must implement compatible ESP32 firmware
+according to the existing hardware API contract.
+
+Additional software adjustments, if required, will be identified
+during physical hardware integration and supervised field testing.
