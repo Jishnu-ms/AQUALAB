@@ -10,7 +10,13 @@ def initialize_firebase():
     from firebase_admin import credentials, firestore
 
     if not firebase_admin._apps:
-        credential = credentials.Certificate(settings.GOOGLE_APPLICATION_CREDENTIALS)
+        import json
+        import os
+
+        admin_json = os.environ.get("FIREBASE_ADMIN_JSON")
+        credential = credentials.Certificate(
+            json.loads(admin_json) if admin_json else settings.GOOGLE_APPLICATION_CREDENTIALS
+        )
 
         if credential.project_id != settings.FIREBASE_PROJECT_ID:
             raise RuntimeError(

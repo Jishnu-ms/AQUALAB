@@ -113,18 +113,31 @@ function App() {
           </button>
         ))}
         <small>{mode}</small>
-        <button
-          onClick={() => {
-            const k = prompt("Station key for this tab");
-            if (k !== null) {
-              sessionStorage.station = k;
-              location.reload();
-            }
-          }}
-        >
+        <button onClick={() => document.getElementById("station-access").showModal()}>
           Station access
         </button>
       </aside>
+        <dialog id="station-access" aria-label="Station access" style={{padding:24, border:0, borderRadius:14}}>
+          <form method="dialog" onSubmit={(event) => {
+            event.preventDefault();
+            const key = event.currentTarget.elements.stationKey.value.trim();
+            if (key) sessionStorage.station = key;
+            else sessionStorage.removeItem("station");
+            location.reload();
+          }}>
+            <label>Station key for this tab
+              <input type="password" name="stationKey" autoComplete="off" autoFocus
+                placeholder="Leave empty to sign out" style={{display:"block", margin:"12px 0"}} />
+            </label>
+            <div className="row">
+              <button type="button" onClick={(e) => {
+                e.currentTarget.form.reset();
+                e.currentTarget.closest("dialog").close();
+              }}>Cancel</button>
+              <button type="submit">Apply</button>
+            </div>
+          </form>
+        </dialog>
       <main>
         <header>
           <div>

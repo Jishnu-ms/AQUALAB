@@ -16,8 +16,12 @@ if (
 ):
     raise RuntimeError("Unexpected model checksum")
 opts = ort.SessionOptions()
-opts.intra_op_num_threads = 2
+opts.intra_op_num_threads = int(os.getenv("AQUALAB_CPU_THREADS", "2"))
 opts.inter_op_num_threads = 1
+opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+if os.getenv("AQUALAB_SMALL_VM") == "1":
+    opts.enable_cpu_mem_arena = False
+    opts.enable_mem_pattern = False
 session = ort.InferenceSession(str(MODEL), opts, providers=["CPUExecutionProvider"])
 labels = [
     "aluminium can",

@@ -1,10 +1,20 @@
-.env
-.venv/
-secrets/
-__pycache__/
-node_modules/
-dist/
+# Local credentials and environment files
+.env*
+!**/.env.example
 *.env
+*.zip
+secrets/
+firebase.json
+*service_account*.json
 *.pem
+*.key
+*service-account*.json
 *firebase-adminsdk*.json
+
+# Local runtime and build output
+.venv
+__pycache__/
+node_modules
+dist/
+.ruff_cache/
 *.pyc

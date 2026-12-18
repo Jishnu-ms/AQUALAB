@@ -18,7 +18,9 @@ export function request(path, body) {
       if (!r.ok) {
         const msg = data?.detail;
         throw new Error(
-          r.status === 429
+          r.status === 401
+            ? "Open Station access and enter your station key to continue."
+            : r.status === 429
             ? "Quota or rate limit reached. Wait before refreshing."
             : "HTTP " +
                 r.status +

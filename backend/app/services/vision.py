@@ -166,6 +166,14 @@ def cloud_image(data):
 async def analyze_one(data, mime, provider):
     who = "Roboflow Cloud" if provider == "cloud" else "Local YOLO11"
     try:
+        if provider == "local" and settings.YOLO_API_URL == "embedded":
+            from vision.server import infer, lock
+
+            def run_local():
+                with lock:
+                    return infer(data)
+
+            return normalize(await asyncio.to_thread(run_local), provider)
         async with httpx.AsyncClient(timeout=85, trust_env=False) as client:
             if provider == "local":
                 res = await client.post(

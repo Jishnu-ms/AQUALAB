@@ -18,7 +18,7 @@ class BoatSimulator:
         self.survey_id = survey_id
         self.speed = max(0.1, speed)
 
-        self.client = httpx.Client(trust_env=False, timeout=30)
+        self.client = httpx.Client(trust_env=False, timeout=120 if base_url.startswith("https://") else 30)
         if os.getenv("STATION_KEY"):
             self.client.headers["X-Station-Key"] = os.environ["STATION_KEY"]
 
@@ -425,7 +425,7 @@ if __name__ == "__main__":
     from dotenv import dotenv_values
 
     # Resolve private settings only for the local API.
-    check = httpx.get(args.backend.rstrip("/") + "/health", trust_env=False).json()
+    check = httpx.get(args.backend.rstrip("/") + "/health", trust_env=False, timeout=120).json()
     if (
         check.get("firebase") != "demo"
         and args.backend.rstrip("/") == "http://127.0.0.1:8000"
