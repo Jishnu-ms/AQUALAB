@@ -2,11 +2,28 @@
 
 from cachetools import TTLCache
 from threading import RLock
+from contextlib import contextmanager
+from collections import Counter
 
 empty_commands = TTLCache(maxsize=128, ttl=15)
 routes = TTLCache(maxsize=32, ttl=600)
 reports = TTLCache(maxsize=12, ttl=600)
 locks = RLock()
+writing = Counter()
+
+
+@contextmanager
+def writing_sample(sid):
+    # Keep an in-flight upload from racing the station's trash transition.
+    with locks:
+        writing[sid] += 1
+    try:
+        yield
+    finally:
+        with locks:
+            writing[sid] -= 1
+            if not writing[sid]:
+                del writing[sid]
 
 
 def invalidate(sid):

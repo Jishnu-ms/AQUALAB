@@ -19,10 +19,11 @@ status_collection = db.collection("boat_status")
 
 
 @router.post("/telemetry/readings")
-def create_reading(reading: TelemetryCreate):
+async def create_reading(reading: TelemetryCreate):
     survey_ref = db.collection("surveys").document(reading.survey_id)
 
-    if not survey_ref.get().exists:
+    snap = survey_ref.get()
+    if not snap.exists or snap.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     sample_id = str(
@@ -64,12 +65,17 @@ def create_reading(reading: TelemetryCreate):
 
 
 @router.post("/telemetry/status")
+async def post_status(status: BoatStatus):
+    return update_boat_status(status)
+
+
 def update_boat_status(status: BoatStatus):
     sid = status.survey_id
     with locks:
         known = sid in known_surveys
     if not known:
-        if not db.collection("surveys").document(sid).get().exists:
+        snap = db.collection("surveys").document(sid).get()
+        if not snap.exists or snap.to_dict().get("trash_id"):
             raise HTTPException(404, "Survey not found")
         with locks:
             known_surveys[sid] = True
@@ -116,7 +122,8 @@ def get_boat_status(survey_id: str):
 def get_survey_readings(survey_id: str):
     survey_ref = db.collection("surveys").document(survey_id)
 
-    if not survey_ref.get().exists:
+    snap = survey_ref.get()
+    if not snap.exists or snap.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     docs = readings_collection.where("survey_id", "==", survey_id).stream()

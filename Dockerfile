@@ -12,6 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN python -m pip install --no-cache-dir -r requirements.txt
+COPY test-images/ ./test-images/
 COPY backend/app/ ./app/
 COPY backend/hosted.py ./
 COPY vision/server.py vision/debris.onnx vision/debris.sha256 ./vision/

@@ -22,6 +22,7 @@ class Collection:
         return SimpleNamespace(
             id=key,
             get=snapshot,
+            delete=lambda: self.docs.pop(key, None),
             set=lambda d: self.docs.update({key: deepcopy(d)}),
             update=lambda d: self.docs[key].update(deepcopy(d)),
         )

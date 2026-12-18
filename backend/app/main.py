@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from app.core.config import settings
-from app.services import assignments
+from app.services import assignments, hosted_simulator
 from fastapi import HTTPException
 from typing import get_args
 from app.routers.surveys import router as surveys_router
@@ -31,6 +31,7 @@ async def root():
 async def health():
     return {
         "status": "healthy",
+        "hosted_frames": len(hosted_simulator.frames),
         "gemini": bool(settings.GEMINI_API_KEY),
         "roboflow": bool(settings.ROBOFLOW_API_KEY),
         "project": settings.FIREBASE_PROJECT_ID,
@@ -102,3 +103,6 @@ from app.routers.devices import station_router, device_router
 
 app.include_router(station_router)
 app.include_router(device_router)
+
+from app.routers.trash import router as trash_router
+app.include_router(trash_router)

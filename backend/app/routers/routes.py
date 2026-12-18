@@ -261,7 +261,7 @@ def generate_route(survey_id: str, request: RouteGenerateRequest):
     survey_ref = db.collection("surveys").document(survey_id)
     survey_doc = survey_ref.get()
 
-    if not survey_doc.exists:
+    if not survey_doc.exists or survey_doc.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     boundary = decode(survey_doc.to_dict()).get("boundary", [])
@@ -407,7 +407,7 @@ async def get_route(survey_id: str):
     survey_ref = db.collection("surveys").document(survey_id)
     survey_doc = survey_ref.get()
 
-    if not survey_doc.exists:
+    if not survey_doc.exists or survey_doc.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     route = decode(survey_doc.to_dict()).get("route")

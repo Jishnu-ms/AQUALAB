@@ -5,7 +5,7 @@ export function request(path, body) {
   const task = fetch("/api/" + path, {
     method: body ? "POST" : "GET",
     signal: AbortSignal.timeout(
-      form || path.startsWith("reports") ? 110000 : 30000,
+      form || path.endsWith("/purge") || path.startsWith("reports") ? 110000 : 30000,
     ),
     headers: {
       ...(body && !form ? { "Content-Type": "application/json" } : {}),

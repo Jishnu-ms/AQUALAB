@@ -1,0 +1,19 @@
+.strip .delete-trigger, .trash-row .delete-trigger {
+  color: #952f39; background: #fff2f1; border: 1px solid #f6cece; margin-left: 0;
+  text-transform: none; gap: 6px;
+}
+.trash-dialog {
+  width: min(430px, 94vw); max-height: 92vh; overflow: auto; box-sizing: border-box;
+  color: #193647; border: none; border-radius: 18px; padding: 26px;
+  box-shadow: 0 24px 60px #021b3033; overflow-wrap: anywhere;
+}
+.trash-dialog::backdrop { background: #061c2aac; }
+.trash-dialog input { display: block; width: 100%; margin-top: 8px; }
+.trash-dialog .row { margin-top: 22px; justify-content: flex-end; }
+.trash-dialog button { margin: 0; text-transform: none; background: #eaf2f3; color: #173848; }
+.trash-dialog .erase { background: #ae2436; color: white; }
+.trash-row { padding: 18px 0; border-top: 1px solid #d4e3e5; }
+.trash-row > div { flex: 1; min-width: min(200px, 100%); }
+.trash-row code, .trash-dialog code { display: block; margin: 5px 0; user-select: all; }
+.trash-row small { font-weight: 500; letter-spacing: normal; }
+.trash-dialog p { font-weight: normal; }

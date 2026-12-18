@@ -10,7 +10,7 @@ from google.api_core.exceptions import AlreadyExists
 import asyncio, json
 from app.schemas.telemetry import TelemetryCreate
 from app.core.firebase import db, encode, decode
-from app.services.state import invalidate, routes
+from app.services.state import invalidate, routes, writing_sample
 from .telemetry import readings_collection, recent
 from .detections import predict, read_frame
 
@@ -27,11 +27,14 @@ class Capture(TelemetryCreate):
     frame_source: Literal["camera", "fixture", "synthetic"]
 
 
-def verify_run(p, device_id):
+def verify_run(p, device_id, hosted=False):
     current = (
         db.collection("survey_execution").document(p.survey_id).get().to_dict() or {}
     )
-    if current.get("run_id") != p.run_id or current.get("status") != "running":
+    allowed = ("running", "paused") if hosted else ("running",)
+    if bool(current.get("hosted")) != hosted:
+        raise HTTPException(409, "This run uses a different controller")
+    if current.get("run_id") != p.run_id or current.get("status") not in allowed:
         raise HTTPException(409, "This run is not active")
     if current.get("device_id") != device_id:
         raise HTTPException(409, "Use the assigned device for this mission")
@@ -55,7 +58,7 @@ async def capture(reading: str = Form(...), image: UploadFile = ...):
     return await submit(reading, image)
 
 
-async def submit(reading, image, assignment=None):
+async def submit(reading, image, assignment=None, *, hosted=False):
     try:
         p = Capture.model_validate_json(reading)
     except ValidationError as e:
@@ -87,13 +90,18 @@ async def submit(reading, image, assignment=None):
         )
     )
     ref = readings_collection.document(sample_id)
+    with writing_sample(sid):
+        return await persist(p, image, device_id, hosted, sid, sample_id, ref)
+
+
+async def persist(p, image, device_id, hosted, sid, sample_id, ref):
     async with slots:
         raw = await read_frame(image)
         digest = sha256(p.model_dump_json().encode() + raw).hexdigest()
         previous = ref.get()
         if previous.exists:
             return replay(previous, digest)
-        mode = verify_run(p, device_id)
+        mode = verify_run(p, device_id, hosted)
         if sid not in routes:
             routes[sid] = decode(
                 (db.collection("surveys").document(sid).get().to_dict() or {}).get(
@@ -109,8 +117,13 @@ async def submit(reading, image, assignment=None):
             await photos.check_bucket()
         result = await predict(raw, image.content_type, mode)
         result["analysis_id"] = uuid4().hex
+        if hosted:
+            verify_run(p, device_id, hosted)
         path = await photos.store(sid, sample_id, raw, image.content_type)
-        verify_run(p, device_id)
+        # A hosted upload that began before Stop finishes saving its matching record.
+        # New runs and trash are blocked until this task finishes.
+        if not hosted:
+            verify_run(p, device_id, hosted)
         record = dict(
             p.model_dump(),
             packet_digest=digest,

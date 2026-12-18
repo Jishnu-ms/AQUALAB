@@ -9,6 +9,7 @@ import {
   FileText,
   Plus,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
@@ -18,12 +19,15 @@ import Picker from "./Picker";
 import Report from "./Report";
 import Assignment, { useAssignment } from "./Assignment";
 
+import { DeleteSurvey, Trash } from "./Trash";
+
 const tabs = [
   ["Station", Map],
   ["Samples", Table],
   ["Vision", Scan],
   ["Reports", FileText],
   ["New survey", Plus],
+  ["Trash", Trash2],
 ];
 const metrics = {
   ph: "pH",
@@ -33,6 +37,8 @@ const metrics = {
 };
 function App() {
   const [cloud, setCloud] = useState(false);
+  const [trash, setTrash] = useState([]);
+  const [frames, setFrames] = useState(0);
   const [list, L] = useState([]),
     [id, I] = useState(""),
     [page, P] = useState("Station"),
@@ -52,6 +58,7 @@ function App() {
       const res = await fetch("/health");
       const health = await res.json();
       setCloud(!!health.roboflow);
+      setFrames(health.hosted_frames || 0);
       M(
         (health.firebase === "demo" ? "Demo · temporary" : health.project) +
           (health.gemini ? " · Gemini configured" : " · Local report") +
@@ -61,7 +68,8 @@ function App() {
               ? " · Run bash storage.sh"
               : ""),
       );
-      const { surveys } = await request("surveys/");
+      const { surveys, trash = [] } = await request("surveys/");
+      setTrash(trash);
       L(surveys);
       I((old) =>
         surveys.some((s) => s.survey_id === old)
@@ -197,9 +205,17 @@ function App() {
             </form>
           </section>
         )}
-        {id ? (
+        {page === "Trash" ? (
+          <Trash items={trash} reload={load} busy={busy} />
+        ) : id ? (
           <div hidden={page === "New survey"}>
-            <Station cloud={cloud} key={id} id={id} page={page} go={P} />
+            <Station cloud={cloud} key={id} id={id} page={page} go={P} frames={frames}
+              onTrash={item => {
+                setTrash(old => [item, ...old.filter(t => t.survey_id !== item.survey_id)]);
+                L(old => old.filter(s => s.survey_id !== item.survey_id));
+                I(old => old === item.survey_id ? "" : old);
+                P("Trash");
+              }} />
           </div>
         ) : (
           page !== "New survey" && (
@@ -214,7 +230,7 @@ function App() {
   );
 }
 
-function Station({ id, page, go, cloud }) {
+function Station({ id, page, go, cloud, frames, onTrash }) {
   const [data, D] = useState(),
     [error, E] = useState(""),
     [busy, W] = useState(false),
@@ -294,27 +310,28 @@ function Station({ id, page, go, cloud }) {
           return;
         }
       }
-      if (!cancelled) t = setTimeout(tick, 10000);
+      if (!cancelled) t = setTimeout(tick, x?.hosted ? 5000 : 10000);
     }
-    t = setTimeout(tick, 10000);
+    t = setTimeout(tick, x?.hosted ? 3000 : 10000);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [active, busy, error, page]);
+  }, [active, busy, error, page, x?.hosted]);
   function command(command) {
     if (command === "start" && controller.id === "boat-01" &&
         !window.confirm("Start " + survey.name + " on the physical boat? Confirm the route is clear and the operator is ready.")) return;
     run(async () => {
       const payload = command === "start"
-        ? { command, device_id: controller.id || null }
+        ? controller.hosted ? { command, hosted: true, speed_mps: controller.speed }
+          : { command, device_id: controller.id || null }
         : { command, run_id: x?.run_id };
       const result = await request(base + "/commands", payload);
       controller.refresh();
       R(null);
       D({ ...data, execution: result.execution });
       if (command === "start") S("");
-      N(result.message + " · Await device confirmation.");
+      N(result.execution.hosted ? "" : result.message + " · Await device confirmation.");
     });
   }
   function routePlan(e) {
@@ -391,6 +408,8 @@ function Station({ id, page, go, cloud }) {
             <button disabled={busy} onClick={reload}>
               Refresh history
             </button>
+            {page === "Station" && <DeleteSurvey survey={survey} count={rows.length}
+              disabled={busy || active} onTrash={onTrash} />}
           </div>
           {["Station", "Samples"].includes(page) && (
             <div className="metrics">
@@ -445,7 +464,10 @@ function Station({ id, page, go, cloud }) {
                 />
                 <section>
                   <h2>Mission control</h2>
-                  <Assignment key={controller.id} controller={controller} active={active} busy={busy} />
+                  <Assignment key={controller.id} controller={controller} active={active} busy={busy}
+                    execution={x} frameCount={frames} pointCount={route?.sampling_points?.length || 0} />
+                  {x?.interrupted && <p role="alert">The server restarted. Stop this run and start again.</p>}
+                  {x?.simulation_error && <p role="alert">{x.simulation_error}</p>}
                   <DetectorPicker
                     mode={detector}
                     change={setDetector}
@@ -471,7 +493,7 @@ function Station({ id, page, go, cloud }) {
                     ).map((c) => (
                       <button
                         key={c}
-                        disabled={busy || (c === "start" && (!route?.segments?.length || !controller.ready))
+                        disabled={busy || (c === "start" && (!route?.segments?.length || !controller.ready || (controller.hosted && route.sampling_points?.length > frames)))
                           || (active && c !== "stop" && !controller.confirmed)}
                         onClick={() => command(c)}
                       >
@@ -479,9 +501,9 @@ function Station({ id, page, go, cloud }) {
                       </button>
                     ))}
                   </div>
-                  <p>
+                  {!controller.hosted && <p>
                     Commands are queued. Confirm boat response independently.
-                  </p>
+                  </p>}
                   <form onSubmit={routePlan}>
                     <h3>Route planner</h3>
                     {[
@@ -627,7 +649,7 @@ function Station({ id, page, go, cloud }) {
             Simulator values are synthetic. Older records may have unknown
             origin.{" "}
             {active
-              ? "Active polling every 10 seconds while visible."
+              ? `Active polling every ${x?.hosted ? 5 : 10} seconds while visible.`
               : "Automatic polling idle."}
           </p>
         </>

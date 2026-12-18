@@ -13,6 +13,8 @@
 !backend/app/
 !backend/app/**/
 !backend/app/**/*.py
+!test-images/
+!test-images/*.jpg
 !vision/
 !vision/server.py
 !vision/debris.onnx

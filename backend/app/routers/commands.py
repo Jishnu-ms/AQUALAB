@@ -7,7 +7,7 @@ from uuid import uuid4
 from app.services.state import routes, empty_commands, invalidate
 from app.schemas.commands import BoatCommand
 from app.services.vision import check_mode
-from app.services import photos, assignments
+from app.services import photos, assignments, hosted_simulator as simulator
 
 router = APIRouter(prefix="/api/surveys", tags=["Boat Control"])
 
@@ -24,7 +24,11 @@ async def send_command(survey_id: str, request: BoatCommand):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     survey = decode(survey_doc.to_dict())
+    if survey.get("trash_id"):
+        raise HTTPException(409, "Restore this survey first.")
     command = request.command
+    if request.hosted and request.device_id:
+        raise HTTPException(400, "Select only one controller")
 
     execution_ref = db.collection("survey_execution").document(survey_id)
     execution_doc = execution_ref.get()
@@ -32,13 +36,19 @@ async def send_command(survey_id: str, request: BoatCommand):
 
     current_status = execution.get("status", "not_started")
 
-    if command != "start" and (execution.get("device_id") or request.run_id):
+    if command != "start" and (
+        execution.get("device_id") or execution.get("hosted") or request.run_id
+    ):
         if request.run_id != execution.get("run_id"):
             raise HTTPException(
                 409, "Run changed. Reload the survey before commanding it."
             )
 
     if command == "start":
+        if simulator.busy(survey_id):
+            raise HTTPException(
+                409, "Wait for this simulation to finish before restarting."
+            )
         previous_device = execution.get("device_id")
         if previous_device and current_status == "stopped":
             prior = assignments.lookup(previous_device, True).to_dict() or {}
@@ -68,6 +78,9 @@ async def send_command(survey_id: str, request: BoatCommand):
             "survey_id": survey_id,
             "run_id": uuid4().hex,
             "device_id": request.device_id,
+            "hosted": request.hosted,
+            "speed_mps": request.speed_mps if request.hosted else None,
+            "simulation_error": None,
             "completed_at": None,
             "detection_mode": check_mode(survey.get("detection_mode", "local")),
             "status": "running",
@@ -115,6 +128,9 @@ async def send_command(survey_id: str, request: BoatCommand):
         "status": "pending",
     }
 
+    if execution.get("hosted"):
+        simulator.prepare(survey_id, execution, survey["route"], command)
+        command_data.update(device_id="hosted", status="received", acknowledged_at=now)
     command_ref = commands.document()
     status = "cancelled" if command == "stop" else execution["status"]
     update = {"status": status, "updated_at": now}
@@ -141,6 +157,8 @@ async def send_command(survey_id: str, request: BoatCommand):
     if command == "start":
         routes[survey_id] = survey["route"]
     invalidate(survey_id)
+    if execution.get("hosted"):
+        simulator.dispatch(survey_id, execution, survey["route"], command)
     return {
         "message": f"{command.capitalize()} command recorded",
         "command_id": command_ref.id,
@@ -158,4 +176,7 @@ async def get_execution_status(survey_id: str):
             detail="Survey execution not found",
         )
 
-    return decode(doc.to_dict())
+    data = decode(doc.to_dict())
+    if data.get("hosted") and data.get("status") in ("running", "paused"):
+        data["interrupted"] = not simulator.busy(survey_id, data.get("run_id"))
+    return data

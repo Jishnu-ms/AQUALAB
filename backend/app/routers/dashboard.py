@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 def get_dashboard(survey_id: str):
     survey_doc = db.collection("surveys").document(survey_id).get()
 
-    if not survey_doc.exists:
+    if not survey_doc.exists or survey_doc.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     survey = decode(survey_doc.to_dict())

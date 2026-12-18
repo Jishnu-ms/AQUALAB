@@ -25,7 +25,7 @@ async def get_pending_commands(survey_id: str):
         return {"commands": []}
     survey = db.collection("surveys").document(survey_id).get()
 
-    if not survey.exists:
+    if not survey.exists or survey.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     docs = (
@@ -135,7 +135,9 @@ async def progress_run(survey_id, request, run_id):
 def check_run(execution, run_id):
     if execution.get("status") != "running":
         raise HTTPException(409, "Survey is not running")
-    if execution.get("device_id") and execution.get("run_id") != run_id:
+    if (execution.get("device_id") or execution.get("hosted")) and execution.get(
+        "run_id"
+    ) != run_id:
         raise HTTPException(409, "Use the assigned device for this mission")
     if run_id and execution.get("run_id") != run_id:
         raise HTTPException(409, "Run changed")
@@ -205,7 +207,7 @@ async def complete_run(survey_id, run_id):
 async def get_assigned_route(survey_id: str):
     doc = db.collection("surveys").document(survey_id).get()
 
-    if not doc.exists:
+    if not doc.exists or doc.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     route = decode(doc.to_dict()).get("route")

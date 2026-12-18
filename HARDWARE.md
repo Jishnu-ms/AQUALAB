@@ -2,6 +2,14 @@
 
 Use the hosted HTTPS API at `https://aqualab-jishnu.onrender.com`. This guide specifies the device protocol. The manufacturer supplies the firmware, navigation and local safety controls.
 
+## Hosted simulator and Trash
+
+For a browser demonstration, open **Station → Mission control → Mission controller → Hosted simulator**. Generate a route with 1–24 sampling points, choose speed and detector, then click **Start**. Each point uses a separate example JPEG from `test-images/` and four simulated sensor readings. The station saves these results with the selected survey. Use a separate survey for demonstrations to keep simulated data out of field reports. The hosted controller uses station access and never commands a physical device.
+
+One hosted simulation can run at a time on the single web worker. Keep the station tab visible throughout. Pause and Stop allow an upload already in progress to finish. If the worker restarts, stop the interrupted run and start again. Earlier samples stay in survey history.
+
+**Station → Delete survey** moves an inactive survey to **Trash**. After stopping an assigned device, wait for its acknowledgement. Restore keeps all data. Permanent deletion requires the exact survey ID and removes the survey, its execution, telemetry, commands, readings and linked archive photos. It does not remove paired devices, downloaded PDFs or the bundled example photos. If cleanup fails partway, reload Trash and choose **Finish deletion**.
+
 ## One-time pairing
 
 1. The operator signs in using **Station access**, selects or creates a survey and opens **Station → Mission control → Mission controller**. Select **Real boat · automatic** for `boat-01` or **Simulator · automatic** for `sim-01`. Selection persists for this browser tab. Manual ID mode is available for older simulators.

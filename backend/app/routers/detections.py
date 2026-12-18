@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from app.services.vision import predict, Mode, Provider
 from app.services.previews import remember, lookup
 from app.services import photos
-from app.services.state import invalidate
+from app.services.state import invalidate, writing_sample
 from .telemetry import recent
 from app.core.firebase import db, decode, encode
 
@@ -107,10 +107,17 @@ async def analyze_sample(
 
     sample = decode(sample_doc.to_dict())
     sid = sample["survey_id"]
-    if mode is None:
-        mode = (db.collection("surveys").document(sid).get().to_dict() or {}).get(
-            "detection_mode", "local"
+    survey = db.collection("surveys").document(sid).get().to_dict()
+    if not survey or survey.get("trash_id"):
+        raise HTTPException(409, "Restore the survey before uploading.")
+    with writing_sample(sid):
+        return await replace_photo(
+            sample_ref, sample, image, mode or survey.get("detection_mode", "local")
         )
+
+
+async def replace_photo(sample_ref, sample, image, mode):
+    sid, sample_id = sample["survey_id"], sample_ref.id
     raw = await read_frame(image)
     if not photos.settings.DEMO:
         await photos.check_bucket()
@@ -166,6 +173,15 @@ async def reanalyze(sample_id: str, request: Rerun):
     path = rec.get("original_image_path" if request.original else "image_path")
     if not path:
         raise HTTPException(404, "No saved photograph for this sample.")
+    sid = rec["survey_id"]
+    survey = db.collection("surveys").document(sid).get().to_dict() or {}
+    if not survey or survey.get("trash_id"):
+        raise HTTPException(409, "Restore the survey before reanalysis.")
+    with writing_sample(sid):
+        return await rerun_photo(ref, rec, sample_id, path, request)
+
+
+async def rerun_photo(ref, rec, sample_id, path, request):
     raw, mime = await photos.load(rec["survey_id"], sample_id, path)
     result = await predict(raw, mime, request.mode)
     if ((ref.get().to_dict() or {}).get("detection_results") or {}).get(

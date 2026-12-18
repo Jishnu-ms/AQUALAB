@@ -35,21 +35,29 @@ def create_survey(survey: SurveyCreate):
 
 @router.get("/")
 def get_surveys():
-    surveys = []
+    surveys, trash = [], []
 
     for doc in collection.stream():
         survey = decode(doc.to_dict())
         survey["survey_id"] = doc.id
-        surveys.append(survey)
+        if survey.get("trash_id"):
+            trash.append(
+                {
+                    k: survey.get(k)
+                    for k in ("name", "survey_id", "trash_id", "trashed_at", "deleting")
+                }
+            )
+        else:
+            surveys.append(survey)
 
-    return {"surveys": surveys}
+    return {"surveys": surveys, "trash": trash}
 
 
 @router.get("/{survey_id}")
 def get_survey(survey_id: str):
     doc = collection.document(survey_id).get()
 
-    if not doc.exists:
+    if not doc.exists or doc.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     return {
@@ -66,12 +74,21 @@ def update_survey_status(
     doc_ref = collection.document(survey_id)
 
     snap = doc_ref.get()
-    if not snap.exists:
+    if not snap.exists or snap.to_dict().get("trash_id"):
         raise HTTPException(status_code=404, detail="Survey not found")
     if snap.to_dict().get("status") in ("running", "paused"):
         raise HTTPException(409, "Use mission commands for an active survey")
     from app.services.assignments import commit
-    commit([(doc_ref, snap, {"status": update.status, "updated_at": datetime.now(timezone.utc)})])
+
+    commit(
+        [
+            (
+                doc_ref,
+                snap,
+                {"status": update.status, "updated_at": datetime.now(timezone.utc)},
+            )
+        ]
+    )
 
     return {
         "message": "Survey status updated",
@@ -88,7 +105,7 @@ class DetectorSetting(BaseModel):
 def set_detector(survey_id: str, request: DetectorSetting):
     ref = collection.document(survey_id)
     snap = ref.get()
-    if not snap.exists:
+    if not snap.exists or snap.to_dict().get("trash_id"):
         raise HTTPException(404, "Survey not found")
     if snap.to_dict().get("status") in ("running", "paused"):
         raise HTTPException(409, "Stop or finish this run to change its detector.")
