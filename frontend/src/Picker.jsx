@@ -1,11 +1,11 @@
 import {
   MapContainer,
-  TileLayer,
   Polygon,
   CircleMarker,
   Popup,
   useMapEvents,
 } from "react-leaflet";
+import BaseMap from "./BaseMap";
 
 function BoundaryClickHandler({ onAdd }) {
   useMapEvents({
@@ -29,10 +29,7 @@ export default function SurveyBoundaryPicker({ points, onChange }) {
         scrollWheelZoom
         className="boundary-map"
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <BaseMap />
         <BoundaryClickHandler onAdd={addPoint} />
         {positions.length >= 3 && (
           <Polygon

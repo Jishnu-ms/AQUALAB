@@ -46,7 +46,10 @@ async def protect(request: Request, call_next):
         return JSONResponse({"detail": "Not found"}, status_code=404)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # The dashboard must identify its origin to the map tile provider.
+    response.headers["Referrer-Policy"] = (
+        "strict-origin-when-cross-origin" if path == "/" else "no-referrer"
+    )
     return response
 
 

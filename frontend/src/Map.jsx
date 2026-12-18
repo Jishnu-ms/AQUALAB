@@ -1,12 +1,12 @@
 import {
   MapContainer,
-  TileLayer,
   Polygon,
   Polyline,
   CircleMarker,
   Popup,
 } from "react-leaflet";
 import { useState } from "react";
+import BaseMap from "./BaseMap";
 const xy = (p) => [p.latitude, p.longitude];
 export default function MapView({ survey, rows, boat, open }) {
   const [show, set] = useState(true);
@@ -36,10 +36,7 @@ export default function MapView({ survey, rows, boat, open }) {
         preferCanvas
         boundsOptions={{ padding: [25, 25], maxZoom: 19 }}
       >
-        <TileLayer
-          attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <BaseMap />
         <Polygon
           positions={points}
           pathOptions={{ color: "#008b80", fillOpacity: 0.09 }}

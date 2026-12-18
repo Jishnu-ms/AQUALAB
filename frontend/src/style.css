@@ -180,6 +180,11 @@ section,
   padding: 0;
   text-transform: none;
 }
+.leaflet-container .leaflet-control-attribution a {
+  background: transparent;
+  color: #005276;
+  text-decoration: underline;
+}
 .boundary-map {
   height: 48vh;
 }
