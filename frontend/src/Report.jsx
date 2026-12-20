@@ -1,3 +1,4 @@
+import AquaAI from "./AquaAI";
 import { useState } from "react";
 import HeatMap from "./HeatMap";
 import { pdf } from "./pdf";
@@ -171,6 +172,7 @@ export default function Report({ r, generate, busy, open }) {
 
   return (
     <section className="report">
+      <AquaAI key={r?.assistant_id || "empty"} report={r} />
       <form
         id="plan"
         onSubmit={(e) => {

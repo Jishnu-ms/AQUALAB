@@ -489,6 +489,28 @@ Generates pollution analysis and allows PDF report download.
 
 The generated report is a monitoring and analysis tool. It does not independently certify water safety.
 
+### AQUA AI
+
+Open **Reports**, generate a report, then select **AQUA AI** in the lower right.
+Ask about water pollution or the displayed survey. Try “Which hotspots should I recheck?”,
+“Show sample #1” or “What can cause high turbidity?”.
+Regenerate after new readings or if the report expires. The server keeps up to 12
+report snapshots for an hour. Closing the bubble preserves the current conversation.
+Switching surveys or leaving Reports clears the visible chat.
+
+The station answers common measurement, detection and cleanup questions locally.
+For explanations it uses the existing backend `GEMINI_API_KEY` and `GEMINI_MODEL`.
+Gemini receives the question, a prior question for short follow-ups and selected
+report statistics. The station excludes photos, GPS coordinates, identifiers and
+survey names from those statistics. Keep private information out of your messages.
+
+Chat allows one Gemini call at a time, two attempts per rolling minute and
+`AQUA_AI_DAILY_LIMIT` attempts per UTC day (default 12, set 0 for local answers only).
+Identical explanations are cached for up to 30 minutes per report and context.
+These limits and caches are in memory per worker and reset on restart. Reports
+and chat share provider quota. Chat backs off for five minutes after a Gemini 429.
+Survey calculations remain available without Gemini.
+
 ## 17. Survey Deletion
 
 - Inactive surveys can be deleted from the dashboard.

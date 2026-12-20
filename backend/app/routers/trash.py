@@ -55,6 +55,9 @@ def clear_cache(sid):
         ):
             cache.pop(sid, None)
         state.invalidate(sid)
+        for key in list(state.snapshots):
+            if key[0] == sid:
+                state.snapshots.pop(key, None)
         for key in list(photos._refs):
             if key[0] == sid:
                 photos._refs.pop(key, None)

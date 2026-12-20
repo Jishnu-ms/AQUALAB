@@ -120,7 +120,8 @@ def calculate(rows, route):
 
 from threading import Lock
 from pydantic import BaseModel, Field, model_validator
-from app.services.state import reports, locks
+from uuid import uuid4
+from app.services.state import reports, locks, snapshots
 from time import monotonic
 
 
@@ -259,9 +260,11 @@ def generate(survey_id: str, plan: Plan | None = None):
     try:
         with locks:
             if key in reports:
-                return reports[key]
+                cached = reports[key]
+                snapshots[survey_id, cached["assistant_id"]] = cached
+                return cached
         survey = db.collection("surveys").document(survey_id).get()
-        if not survey.exists:
+        if not survey.exists or survey.to_dict().get("trash_id"):
             raise HTTPException(404, "Survey not found")
         rows = [
             dict(decode(d.to_dict()), sample_id=d.id)
@@ -391,6 +394,7 @@ def generate(survey_id: str, plan: Plan | None = None):
             name=info["name"],
             boundary=info.get("boundary", []),
             survey_id=survey_id,
+            assistant_id=uuid4().hex,
             engine=engine,
             narrative=text,
             details=details,
@@ -398,6 +402,8 @@ def generate(survey_id: str, plan: Plan | None = None):
             first=str(rows[0]["timestamp"]),
             last=str(rows[-1]["timestamp"]),
         )
+        with locks:
+            snapshots[survey_id, result["assistant_id"]] = result
         if info.get("status") not in ("running", "paused") and (
             text or engine == "AI disabled"
         ):

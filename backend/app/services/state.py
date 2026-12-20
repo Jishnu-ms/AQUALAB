@@ -8,6 +8,9 @@ from collections import Counter
 empty_commands = TTLCache(maxsize=128, ttl=15)
 routes = TTLCache(maxsize=32, ttl=600)
 reports = TTLCache(maxsize=12, ttl=600)
+# The chat must answer from the exact report on screen, even during sampling.
+# Values are references, not copies of cached reports.
+snapshots = TTLCache(maxsize=12, ttl=3600)
 locks = RLock()
 writing = Counter()
 

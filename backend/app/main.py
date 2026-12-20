@@ -58,7 +58,10 @@ from fastapi.responses import JSONResponse
 from hmac import compare_digest
 from app.routers.reports import router
 
+from app.routers.aqua_ai import router as aqua_router
+
 app.include_router(router)
+app.include_router(aqua_router)
 
 
 @app.middleware("http")

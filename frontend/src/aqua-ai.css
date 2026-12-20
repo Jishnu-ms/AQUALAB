@@ -1,0 +1,126 @@
+.aqua-chat {
+  position: fixed;
+  z-index: 1100;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  color: #123a48;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+.aqua-chat button {
+  text-transform: none;
+  flex-wrap: nowrap;
+  justify-content: center;
+  padding: 9px;
+}
+.aqua-chat :focus-visible {
+  outline: 3px solid #44cbbb;
+  outline-offset: 2px;
+}
+.aqua-chat .aqua-launch,
+.aqua-top {
+  color: white;
+  background: linear-gradient(110deg, #082737, #006d68);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.aqua-chat .aqua-launch {
+  font-weight: 750;
+  letter-spacing: .07em;
+  padding: 15px 22px;
+  border-radius: 30px;
+  box-shadow: 0 6px 22px #08273740, inset 0 0 0 1px #ffffff26;
+}
+.aqua-launch svg, .aqua-mark { color: #72edde; }
+.aqua-panel {
+  width: min(385px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 18px 70px #08273733, 0 2px 9px #08273712;
+  border: 1px solid #d1e4e6;
+  overflow: hidden;
+}
+.aqua-top {
+  padding: 16px;
+  font-size: 12px;
+  gap: 5px;
+}
+.aqua-top > div { margin-right: auto; }
+.aqua-top strong { font-size: 16px; letter-spacing: .09em; }
+.aqua-top button { background: transparent; }
+.aqua-top button:hover { background: #ffffff21; }
+.aqua-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-right: 7px;
+  background: #ffffff12;
+  border-radius: 14px;
+}
+.aqua-context {
+  padding: 11px 18px;
+  color: #46616d;
+  font-size: 12px;
+  border-bottom: 1px solid #e0eaec;
+}
+.aqua-context b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  color: #153c49;
+}
+.aqua-context strong { color: #965009; }
+.aqua-feed {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  background: #f3f8fa;
+  overflow-wrap: anywhere;
+}
+.aqua-context + .aqua-feed { height: 365px; }
+.aqua-welcome strong { display: block; font-size: 16px; margin-bottom: 4px; }
+.aqua-welcome > div { margin-bottom: 16px; color: #46616d; }
+.aqua-welcome button {
+  color: #00665e;
+  background: white;
+  border: 1px solid #b2d9d8;
+  border-radius: 14px;
+  margin-top: 8px;
+  padding: 9px 13px;
+  text-align: left;
+  font-size: 13px;
+}
+.aqua-welcome button:hover { background: #d5f4ef; filter: none; }
+.aqua-question, .aqua-answer {
+  white-space: pre-wrap;
+  margin-bottom: 14px;
+  max-width: 94%;
+  width: fit-content;
+  padding: 11px 14px;
+}
+.aqua-question {
+  margin-left: auto;
+  color: white;
+  background: #006f67;
+  border-radius: 16px 16px 4px 16px;
+}
+.aqua-answer {
+  border-radius: 16px 16px 16px 4px;
+  border: 1px solid #e1ebed;
+  background: white;
+}
+.aqua-answer b { display: block; font-size: 12px; color: #007368; margin-bottom: 5px; }
+.aqua-bottom { padding: 12px; color: #476271; text-align: center; font-size: 11px; }
+.aqua-bottom form { display: flex; gap: 8px; margin-bottom: 9px; }
+.aqua-bottom input { min-width: 0; flex: 1; font-size: 16px; color: #163949; }
+.aqua-bottom button { width: 44px; }
+@media print {
+  .aqua-chat { display: none; }
+}

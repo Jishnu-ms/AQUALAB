@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     APP_NAME: str = "AI Water Pollution Monitoring"
     APP_ENV: str = "development"
+    AQUA_AI_DAILY_LIMIT: int = 12
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     DEBUG: bool = True
