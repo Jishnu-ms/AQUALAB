@@ -34,7 +34,7 @@ labels = [
     "plastic cup",
     "plastic packaging",
 ]
-model_id = "YOLO11n-723ea5c0"
+model_id = "YOLO11n-f825fb0b"
 lock = threading.Lock()
 threshold = float(os.getenv("CONFIDENCE", "0.35"))
 assert 0 < threshold < 1

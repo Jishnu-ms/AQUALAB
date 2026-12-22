@@ -2,17 +2,19 @@
 
 ## Bundled model
 
-AquaLab runs the nine-class checkpoint from [Jishnu-ms/YOLO11](https://github.com/Jishnu-ms/YOLO11/tree/529c2fc89672a75e135984a47ebc91e2b99d3412) on the station CPU. The supplied checkpoint is in `vision/models/best.pt`. The running FastAPI service loads its ONNX export from `vision/debris.onnx` and verifies the digest in `debris.sha256`. It never loads a pickle on startup. No GPU or PyTorch installation is required for normal use.
+AquaLab runs the nine-class checkpoint from [Jishnu-ms/YOLO11](https://github.com/Jishnu-ms/YOLO11/tree/26561d8a97b5c361004c4c3123b30750db4f4b70) on the station CPU. The supplied checkpoint is in `vision/models/best.pt`. The running FastAPI service loads its ONNX export from `vision/debris.onnx` and verifies the digest in `debris.sha256`. It never loads a pickle on startup. No GPU or PyTorch installation is required for normal use.
 
 | File or identifier | Value |
 | --- | --- |
-| Repository commit | `529c2fc89672a75e135984a47ebc91e2b99d3412` |
-| Git blob for best.pt | `723ea5c00cc50eb0ee32976bedf95b454317e2e4` |
-| Checkpoint SHA-256 | `38a5c5ab19010341480416e4c4abaeccb81fc6a81a48fb25c12e96d674190edf` |
-| ONNX SHA-256 | `e783ce7e2476ff199bf530d2d2cf0d12e686ed5c63f8009ec57d2b1bb53025c9` |
-| Runtime ID | `YOLO11n-723ea5c0` |
+| Repository commit | `26561d8a97b5c361004c4c3123b30750db4f4b70` |
+| Git blob for best.pt | `f825fb0b1538d5d96230569c6f70dc1dcee29349` |
+| Checkpoint SHA-256 | `2c2294801049d570aad5f0eb0c454b4bbcc18eb757192a1d457aa5d758fa4c8f` |
+| ONNX SHA-256 | `093ecff4faea9225305c36111fd643b7172fc54e450eade9529e7c894896e08f` |
+| Runtime ID | `YOLO11n-f825fb0b` |
 
-Export used Ultralytics 8.4.244 and PyTorch 2.8.0 CPU, opset 17, batch 1, static 416 × 416 RGB input, no graph simplification and no embedded suppression. The station letterboxes the image and applies a 0.35 confidence threshold, per-class suppression at IoU 0.50 and a cap of 100 detections. It returns oriented pixel coordinates. Runtime preprocessing and suppression may yield different scores from the upstream PyTorch server. Check the model with representative camera frames, glare and viewing distances.
+The checkpoint comes from the December 22, 2026 Kaggle run `yolo11n_local_optimized_v1` (30 epochs). Its reported 92.19% mAP@50 was measured at 640 pixels on 1,884 held-out images. The station uses 416 pixels and needs a separate evaluation to establish its mAP.
+
+Export used Ultralytics 8.4.253, ONNX 1.23.2 and PyTorch 2.8.0 CPU, opset 17, batch 1, static 416 × 416 RGB input, no graph simplification and no embedded suppression. The station letterboxes the image and applies a 0.35 confidence threshold, per-class suppression at IoU 0.50 and a cap of 100 detections. It returns oriented pixel coordinates. Runtime preprocessing and suppression may yield different scores from the upstream PyTorch server. Check the model with representative camera frames, glare and viewing distances.
 
 | ID | Name |
 | --- | --- |
